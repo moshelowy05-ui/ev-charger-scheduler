@@ -45,6 +45,9 @@
   .banner { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; border-radius: var(--radius); padding: 10px 14px; font-size: .85rem; margin-bottom: 12px; }
   @media (prefers-color-scheme: dark) { .banner { background: #3d2f0a; color: #fcd34d; border-color: #a16207; } }
 
+  .intro { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+  .intro b { color: var(--text); }
+
   .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
   .month-nav { display: flex; align-items: center; gap: 4px; }
   .month-nav button { border: 1px solid var(--line); background: var(--card); color: var(--text); width: 38px; height: 38px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
@@ -127,6 +130,8 @@
   <div class="tz">All times US&nbsp;Central</div>
 </header>
 
+<div class="intro"><b>How it works:</b> tap any day below to book Charger A or B for a time range. Anyone with this link can see and manage all bookings — no login needed.</div>
+
 <div id="demoBanner" class="banner" style="display:none">
   <strong>Demo mode.</strong> Not connected to the shared Google Sheet yet — bookings here are temporary. Follow README step 1, then set <code>API_URL</code> at the top of this file's script.
 </div>
@@ -152,7 +157,7 @@
 <div class="legend">
   <span><i class="dot A"></i>Charger A</span>
   <span><i class="dot B"></i>Charger B</span>
-  <span style="margin-left:auto">Tap a day to view / book</span>
+  <span style="margin-left:auto; font-weight:600; color:var(--text)">Tap a day to view / book</span>
 </div>
 
 <button class="fab" id="fabBtn" aria-label="Add booking">＋</button>
