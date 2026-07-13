@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>EV Charger Schedule</title>
+<meta name="description" content="Shared EV charger booking calendar">
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1a202c;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --a: #2563eb;        /* Charger A */
+    --a-soft: #dbeafe;
+    --b: #059669;        /* Charger B */
+    --b-soft: #d1fae5;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 14px rgba(0,0,0,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f141a;
+      --card: #1a222c;
+      --text: #e8edf3;
+      --muted: #8fa0b3;
+      --line: #2c3947;
+      --a-soft: #1e3a5f;
+      --b-soft: #113d31;
+      --danger-soft: #4a1d1d;
+      --shadow: 0 1px 3px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { max-width: 900px; margin: 0 auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 4px 12px; }
+  header h1 { font-size: 1.15rem; font-weight: 700; }
+  header .tz { font-size: .72rem; color: var(--muted); }
+
+  .banner { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; border-radius: var(--radius); padding: 10px 14px; font-size: .85rem; margin-bottom: 12px; }
+  @media (prefers-color-scheme: dark) { .banner { background: #3d2f0a; color: #fcd34d; border-color: #a16207; } }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .month-nav { display: flex; align-items: center; gap: 4px; }
+  .month-nav button { border: 1px solid var(--line); background: var(--card); color: var(--text); width: 38px; height: 38px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  .month-nav .label { font-weight: 700; font-size: 1.05rem; min-width: 150px; text-align: center; }
+  .filters { display: flex; gap: 6px; }
+  .filters button { border: 1px solid var(--line); background: var(--card); color: var(--muted); padding: 7px 12px; border-radius: 999px; font-size: .8rem; font-weight: 600; cursor: pointer; }
+  .filters button.on-all { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .filters button.on-A { background: var(--a); color: #fff; border-color: var(--a); }
+  .filters button.on-B { background: var(--b); color: #fff; border-color: var(--b); }
+
+  .cal { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .dow { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); }
+  .dow div { text-align: center; font-size: .68rem; font-weight: 700; color: var(--muted); padding: 8px 0; text-transform: uppercase; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .cell { min-height: 74px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 4px 3px; cursor: pointer; position: relative; }
+  .cell:nth-child(7n) { border-right: none; }
+  .cell.other { opacity: .35; }
+  .cell:active { background: var(--bg); }
+  .cell .num { font-size: .75rem; font-weight: 600; padding: 2px 4px; display: inline-block; }
+  .cell.today .num { background: var(--text); color: var(--bg); border-radius: 999px; min-width: 22px; text-align: center; }
+  .chip { display: block; font-size: .62rem; line-height: 1.25; border-radius: 5px; padding: 2px 4px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .chip.A { background: var(--a-soft); color: var(--a); border-left: 3px solid var(--a); }
+  .chip.B { background: var(--b-soft); color: var(--b); border-left: 3px solid var(--b); }
+  @media (prefers-color-scheme: dark) { .chip.A { color: #93c5fd; } .chip.B { color: #6ee7b7; } }
+  .chip.more { background: none; color: var(--muted); border: none; font-weight: 600; }
+
+  .legend { display: flex; gap: 16px; padding: 10px 4px; font-size: .78rem; color: var(--muted); }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .dot.A { background: var(--a); } .dot.B { background: var(--b); }
+
+  .fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 50%; background: var(--a); color: #fff; font-size: 1.7rem; border: none; box-shadow: 0 4px 14px rgba(37,99,235,.45); cursor: pointer; z-index: 5; }
+
+  /* Modals */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  .overlay.open { display: flex; }
+  .sheet { background: var(--card); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 18px 18px calc(24px + env(safe-area-inset-bottom)); }
+  @media (min-width: 640px) { .overlay { align-items: center; } .sheet { border-radius: 18px; } }
+  .sheet h2 { font-size: 1.05rem; margin-bottom: 4px; }
+  .sheet .sub { color: var(--muted); font-size: .8rem; margin-bottom: 14px; }
+  .sheet .close { float: right; border: none; background: var(--bg); color: var(--muted); width: 32px; height: 32px; border-radius: 50%; font-size: 1rem; cursor: pointer; }
+
+  .bk { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .bk .bar { width: 5px; align-self: stretch; border-radius: 3px; flex-shrink: 0; }
+  .bk .bar.A { background: var(--a); } .bk .bar.B { background: var(--b); }
+  .bk .info { flex: 1; min-width: 0; }
+  .bk .time { font-weight: 700; font-size: .88rem; }
+  .bk .who { color: var(--muted); font-size: .8rem; }
+  .bk .acts { display: flex; gap: 6px; }
+  .bk .acts button { border: 1px solid var(--line); background: none; color: var(--muted); padding: 6px 10px; border-radius: 8px; font-size: .75rem; cursor: pointer; }
+  .bk .acts button.del { color: var(--danger); }
+  .empty { color: var(--muted); font-size: .85rem; padding: 14px 0; text-align: center; }
+  .addbtn { width: 100%; padding: 13px; border-radius: 10px; border: 2px dashed var(--line); background: none; color: var(--muted); font-size: .9rem; font-weight: 600; cursor: pointer; margin-top: 6px; }
+
+  form label { display: block; font-size: .78rem; font-weight: 700; color: var(--muted); margin: 12px 0 4px; }
+  form input, form select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 1rem; background: var(--bg); color: var(--text); }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .seg button { padding: 12px; border-radius: 10px; border: 2px solid var(--line); background: var(--bg); color: var(--text); font-size: .95rem; font-weight: 700; cursor: pointer; }
+  .seg button.sel-A { border-color: var(--a); background: var(--a-soft); color: var(--a); }
+  .seg button.sel-B { border-color: var(--b); background: var(--b-soft); color: var(--b); }
+  @media (prefers-color-scheme: dark) { .seg button.sel-A { color: #93c5fd; } .seg button.sel-B { color: #6ee7b7; } }
+  .hint { font-size: .78rem; color: var(--muted); margin-top: 6px; }
+  .hint.warn { color: #b45309; font-weight: 600; }
+  .err { background: var(--danger-soft); color: var(--danger); border-radius: 10px; padding: 10px 12px; font-size: .85rem; margin-top: 12px; display: none; }
+  @media (prefers-color-scheme: dark) { .err { color: #fca5a5; } }
+  .err.show { display: block; }
+  .primary { width: 100%; margin-top: 16px; padding: 14px; border: none; border-radius: 10px; background: var(--a); color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer; }
+  .primary:disabled { opacity: .55; }
+
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: .85rem; font-weight: 600; box-shadow: var(--shadow); z-index: 20; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .spin { text-align: center; color: var(--muted); font-size: .85rem; padding: 30px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚡ EV Charger Schedule</h1>
+  <div class="tz">All times US&nbsp;Central</div>
+</header>
+
+<div id="demoBanner" class="banner" style="display:none">
+  <strong>Demo mode.</strong> Not connected to the shared Google Sheet yet — bookings here are temporary. Follow README step 1, then set <code>API_URL</code> at the top of this file's script.
+</div>
+
+<div class="toolbar">
+  <div class="month-nav">
+    <button id="prevBtn" aria-label="Previous month">‹</button>
+    <div class="label" id="monthLabel"></div>
+    <button id="nextBtn" aria-label="Next month">›</button>
+  </div>
+  <div class="filters">
+    <button id="fAll">All</button>
+    <button id="fA">Charger A</button>
+    <button id="fB">Charger B</button>
+  </div>
+</div>
+
+<div class="cal">
+  <div class="dow"><div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div></div>
+  <div class="grid" id="grid"><div class="spin" style="grid-column:1/-1">Loading bookings…</div></div>
+</div>
+
+<div class="legend">
+  <span><i class="dot A"></i>Charger A</span>
+  <span><i class="dot B"></i>Charger B</span>
+  <span style="margin-left:auto">Tap a day to view / book</span>
+</div>
+
+<button class="fab" id="fabBtn" aria-label="Add booking">＋</button>
+
+<!-- Day view -->
+<div class="overlay" id="dayOverlay">
+  <div class="sheet">
+    <button class="close" data-close="dayOverlay">✕</button>
+    <h2 id="dayTitle"></h2>
+    <div class="sub">Bookings touching this day</div>
+    <div id="dayList"></div>
+    <button class="addbtn" id="dayAddBtn">＋ Book a charger this day</button>
+  </div>
+</div>
+
+<!-- Booking form -->
+<div class="overlay" id="formOverlay">
+  <div class="sheet">
+    <button class="close" data-close="formOverlay">✕</button>
+    <h2 id="formTitle">New booking</h2>
+    <div class="sub" id="formSub">Pick a charger and time range</div>
+    <form id="bkForm">
+      <label>Charger</label>
+      <div class="seg">
+        <button type="button" id="segA">Charger A</button>
+        <button type="button" id="segB">Charger B</button>
+      </div>
+      <label for="fName">Your name</label>
+      <input id="fName" type="text" placeholder="e.g. Moshe L" autocomplete="name" maxlength="40" required>
+      <label for="fDate">Start date</label>
+      <input id="fDate" type="date" required>
+      <div class="row2">
+        <div>
+          <label for="fStart">Start time</label>
+          <input id="fStart" type="time" required>
+        </div>
+        <div>
+          <label for="fEnd">End time</label>
+          <input id="fEnd" type="time" required>
+        </div>
+      </div>
+      <div class="hint" id="spanHint"></div>
+      <div class="err" id="formErr"></div>
+      <button class="primary" type="submit" id="saveBtn">Save booking</button>
+    </form>
+  </div>
+</div>
+
+<!-- Verify name (edit/delete) -->
+<div class="overlay" id="verifyOverlay">
+  <div class="sheet">
+    <button class="close" data-close="verifyOverlay">✕</button>
+    <h2 id="verifyTitle">Confirm it's you</h2>
+    <div class="sub" id="verifySub"></div>
+    <form id="verifyForm">
+      <label for="vName">Type the name on the booking</label>
+      <input id="vName" type="text" maxlength="40" required>
+      <div class="err" id="verifyErr"></div>
+      <button class="primary" type="submit" id="verifyBtn">Continue</button>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= CONFIG ================= */
+const CONFIG = {
+  // Paste your Google Apps Script Web App URL here (README step 1).
+  // Looks like: https://script.google.com/macros/s/AKfycb.../exec
+  API_URL: "PASTE_YOUR_APPS_SCRIPT_URL_HERE",
+  TIMEZONE_LABEL: "US Central",
+  CHARGERS: ["A", "B"],
+};
+/* ========================================== */
+
+const DEMO = CONFIG.API_URL.indexOf("http") !== 0;
+
+// ---------- time helpers (all naive campus-local "YYYY-MM-DDTHH:mm" strings) ----------
+const pad = n => String(n).padStart(2, "0");
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const dateOf = iso => iso.slice(0, 10);
+const timeOf = iso => iso.slice(11, 16);
+function addDays(dateStr, n) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+}
+function fmtTime(hm) {
+  let [h, m] = hm.split(":").map(Number);
+  const ap = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return m ? `${h}:${pad(m)} ${ap}` : `${h} ${ap}`;
+}
+function fmtTimeShort(hm) {
+  let [h, m] = hm.split(":").map(Number);
+  const ap = h >= 12 ? "P" : "A";
+  h = h % 12 || 12;
+  return m ? `${h}:${pad(m)}${ap}` : `${h}${ap}`;
+}
+function fmtDateNice(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+// A booking [start,end) overlaps another [s,e) iff start < e && end > s (ISO strings compare lexicographically)
+const overlaps = (aS, aE, bS, bE) => aS < bE && aE > bS;
+
+// ---------- state ----------
+let bookings = [];      // {id, charger, name, start, end}
+let view = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
+let filter = "all";
+let openDay = null;
+let editing = null;     // booking being edited
+let selCharger = "A";
+let demoStore = [];
+let demoSeq = 1;
+
+// ---------- api ----------
+async function apiGet() {
+  if (DEMO) return { ok: true, bookings: demoStore.slice() };
+  const r = await fetch(CONFIG.API_URL);
+  return r.json();
+}
+async function apiPost(body) {
+  if (DEMO) return demoPost(body);
+  const r = await fetch(CONFIG.API_URL, { method: "POST", body: JSON.stringify(body) });
+  return r.json();
+}
+function demoPost(req) {
+  const norm = s => String(s || "").trim().toLowerCase();
+  if (req.action === "create" || req.action === "update") {
+    const clash = demoStore.find(b => b.charger === req.charger && b.id !== req.id && overlaps(req.start, req.end, b.start, b.end));
+    if (clash) return { ok: false, error: conflictMsg(clash) };
+  }
+  if (req.action === "create") {
+    demoStore.push({ id: "d" + demoSeq++, charger: req.charger, name: req.name.trim(), start: req.start, end: req.end });
+    return { ok: true };
+  }
+  const b = demoStore.find(x => x.id === req.id);
+  if (!b) return { ok: false, error: "Booking not found — it may have been deleted." };
+  if (norm(req.requesterName) !== norm(b.name)) return { ok: false, error: `Name doesn't match. This booking belongs to "${b.name}".` };
+  if (req.action === "delete") { demoStore = demoStore.filter(x => x.id !== req.id); return { ok: true }; }
+  Object.assign(b, { charger: req.charger, start: req.start, end: req.end });
+  return { ok: true };
+}
+function conflictMsg(b) {
+  return `Charger ${b.charger} is already booked by ${b.name} from ${fmtDateNice(dateOf(b.start))} ${fmtTime(timeOf(b.start))} to ${fmtDateNice(dateOf(b.end))} ${fmtTime(timeOf(b.end))}. Pick a different time or the other charger.`;
+}
+
+// ---------- rendering ----------
+const $ = id => document.getElementById(id);
+const grid = $("grid");
+
+function visible() {
+  return filter === "all" ? bookings : bookings.filter(b => b.charger === filter);
+}
+function bookingsOnDay(dateStr, list) {
+  const dayS = dateStr + "T00:00", dayE = addDays(dateStr, 1) + "T00:00";
+  return list.filter(b => overlaps(b.start, b.end, dayS, dayE))
+             .sort((x, y) => x.start < y.start ? -1 : 1);
+}
+function chipLabel(b, dateStr) {
+  const s = dateOf(b.start) === dateStr ? fmtTimeShort(timeOf(b.start)) : "⤷";
+  const e = dateOf(b.end) === dateStr ? fmtTimeShort(timeOf(b.end)) : "⤳";
+  return `${s}–${e} ${b.name}`;
+}
+
+function renderCalendar() {
+  $("monthLabel").textContent = new Date(view.y, view.m, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const first = new Date(view.y, view.m, 1);
+  const startOffset = first.getDay();
+  const firstCell = addDays(`${view.y}-${pad(view.m+1)}-01`, -startOffset);
+  const list = visible();
+  const tod = todayStr();
+  let html = "";
+  for (let i = 0; i < 42; i++) {
+    const ds = addDays(firstCell, i);
+    const inMonth = ds.slice(0, 7) === `${view.y}-${pad(view.m+1)}`;
+    const day = Number(ds.slice(8, 10));
+    const items = bookingsOnDay(ds, list);
+    let chips = "";
+    const max = 3;
+    items.slice(0, max).forEach(b => {
+      chips += `<span class="chip ${b.charger}">${esc(chipLabel(b, ds))}</span>`;
+    });
+    if (items.length > max) chips += `<span class="chip more">+${items.length - max} more</span>`;
+    html += `<div class="cell ${inMonth ? "" : "other"} ${ds === tod ? "today" : ""}" data-day="${ds}"><span class="num">${day}</span>${chips}</div>`;
+  }
+  grid.innerHTML = html;
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function renderDay(dateStr) {
+  openDay = dateStr;
+  $("dayTitle").textContent = fmtDateNice(dateStr);
+  const items = bookingsOnDay(dateStr, visible());
+  const el = $("dayList");
+  if (!items.length) {
+    el.innerHTML = `<div class="empty">No bookings${filter !== "all" ? " for Charger " + filter : ""} this day. Both chargers free 🎉</div>`;
+  } else {
+    el.innerHTML = items.map(b => `
+      <div class="bk">
+        <div class="bar ${b.charger}"></div>
+        <div class="info">
+          <div class="time">Charger ${b.charger} · ${fmtTime(timeOf(b.start))} → ${fmtTime(timeOf(b.end))}${dateOf(b.end) !== dateOf(b.start) ? " (" + fmtDateNice(dateOf(b.end)) + ")" : ""}</div>
+          <div class="who">${esc(b.name)}${dateOf(b.start) !== dateStr ? " · started " + fmtDateNice(dateOf(b.start)) : ""}</div>
+        </div>
+        <div class="acts">
+          <button data-edit="${b.id}">Edit</button>
+          <button class="del" data-del="${b.id}">Delete</button>
+        </div>
+      </div>`).join("");
+  }
+  show("dayOverlay");
+}
+
+// ---------- form ----------
+function openForm(booking, dateStr) {
+  editing = booking || null;
+  $("formTitle").textContent = editing ? "Edit booking" : "New booking";
+  $("formSub").textContent = editing ? `Booked by ${editing.name}` : "Pick a charger and time range";
+  selCharger = editing ? editing.charger : selCharger;
+  paintSeg();
+  $("fName").value = editing ? editing.name : (localStorage.getItem("evName") || "");
+  $("fName").disabled = !!editing;
+  $("fDate").value = editing ? dateOf(editing.start) : (dateStr || todayStr());
+  $("fStart").value = editing ? timeOf(editing.start) : "";
+  $("fEnd").value = editing ? timeOf(editing.end) : "";
+  hideErr("formErr");
+  updateSpanHint();
+  show("formOverlay");
+}
+function paintSeg() {
+  $("segA").className = selCharger === "A" ? "sel-A" : "";
+  $("segB").className = selCharger === "B" ? "sel-B" : "";
+}
+function computeRange() {
+  const d = $("fDate").value, s = $("fStart").value, e = $("fEnd").value;
+  if (!d || !s || !e) return null;
+  const start = `${d}T${s}`;
+  // If end time is at or before start time, the booking ends the NEXT day (overnight)
+  const endDate = e > s ? d : addDays(d, 1);
+  return { start, end: `${endDate}T${e}` };
+}
+function updateSpanHint() {
+  const r = computeRange();
+  const h = $("spanHint");
+  if (!r) { h.textContent = ""; return; }
+  if (dateOf(r.end) !== dateOf(r.start)) {
+    h.className = "hint warn";
+    h.textContent = `Overnight booking — ends ${fmtDateNice(dateOf(r.end))} at ${fmtTime(timeOf(r.end))}`;
+  } else {
+    h.className = "hint";
+    h.textContent = `Ends same day at ${fmtTime(timeOf(r.end))}`;
+  }
+}
+
+async function submitForm(ev) {
+  ev.preventDefault();
+  hideErr("formErr");
+  const name = $("fName").value.trim();
+  const r = computeRange();
+  if (!name) return showErr("formErr", "Please enter your name.");
+  if (!r) return showErr("formErr", "Please fill in the date and both times.");
+  if (r.start === r.end) return showErr("formErr", "End time must be different from start time.");
+
+  // client-side pre-check for a fast, friendly error (server re-checks authoritatively)
+  const clash = bookings.find(b => b.charger === selCharger && (!editing || b.id !== editing.id) && overlaps(r.start, r.end, b.start, b.end));
+  if (clash) return showErr("formErr", conflictMsg(clash));
+
+  const btn = $("saveBtn");
+  btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    const req = editing
+      ? { action: "update", id: editing.id, requesterName: name, charger: selCharger, start: r.start, end: r.end }
+      : { action: "create", charger: selCharger, name, start: r.start, end: r.end };
+    const res = await apiPost(req);
+    if (!res.ok) return showErr("formErr", res.error || "Something went wrong. Try again.");
+    localStorage.setItem("evName", name);
+    hide("formOverlay"); hide("dayOverlay");
+    toast(editing ? "Booking updated ✓" : "Booking saved ✓");
+    await refresh();
+  } catch (e) {
+    showErr("formErr", "Couldn't reach the server. Check your connection and try again.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Save booking";
+  }
+}
+
+// ---------- verify (edit / delete) ----------
+let pendingAction = null; // {type:'edit'|'delete', booking}
+function askVerify(type, booking) {
+  pendingAction = { type, booking };
+  $("verifyTitle").textContent = type === "delete" ? "Delete booking" : "Edit booking";
+  $("verifySub").textContent = `Charger ${booking.charger}, ${fmtDateNice(dateOf(booking.start))} ${fmtTime(timeOf(booking.start))} → ${fmtTime(timeOf(booking.end))}, booked by ${booking.name}. Only ${booking.name} can change it.`;
+  $("vName").value = localStorage.getItem("evName") || "";
+  hideErr("verifyErr");
+  show("verifyOverlay");
+}
+async function submitVerify(ev) {
+  ev.preventDefault();
+  hideErr("verifyErr");
+  const typed = $("vName").value.trim();
+  const b = pendingAction.booking;
+  if (typed.toLowerCase() !== b.name.trim().toLowerCase())
+    return showErr("verifyErr", `Name doesn't match — this booking belongs to "${b.name}".`);
+  if (pendingAction.type === "edit") {
+    hide("verifyOverlay");
+    openForm(b);
+    return;
+  }
+  const btn = $("verifyBtn");
+  btn.disabled = true; btn.textContent = "Deleting…";
+  try {
+    const res = await apiPost({ action: "delete", id: b.id, requesterName: typed });
+    if (!res.ok) return showErr("verifyErr", res.error || "Couldn't delete. Try again.");
+    hide("verifyOverlay"); hide("dayOverlay");
+    toast("Booking deleted");
+    await refresh();
+  } catch (e) {
+    showErr("verifyErr", "Couldn't reach the server. Try again.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Continue";
+  }
+}
+
+// ---------- ui plumbing ----------
+function show(id) { $(id).classList.add("open"); }
+function hide(id) { $(id).classList.remove("open"); }
+function showErr(id, msg) { const e = $(id); e.textContent = msg; e.classList.add("show"); }
+function hideErr(id) { $(id).classList.remove("show"); }
+let toastTimer;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2500);
+}
+function paintFilter() {
+  $("fAll").className = filter === "all" ? "on-all" : "";
+  $("fA").className = filter === "A" ? "on-A" : "";
+  $("fB").className = filter === "B" ? "on-B" : "";
+}
+
+async function refresh() {
+  try {
+    const res = await apiGet();
+    if (res.ok) bookings = res.bookings.sort((a, b) => a.start < b.start ? -1 : 1);
+  } catch (e) {
+    toast("Couldn't load bookings — check connection");
+  }
+  renderCalendar();
+  if (openDay && $("dayOverlay").classList.contains("open")) renderDay(openDay);
+}
+
+// ---------- events ----------
+$("prevBtn").onclick = () => { view.m--; if (view.m < 0) { view.m = 11; view.y--; } renderCalendar(); };
+$("nextBtn").onclick = () => { view.m++; if (view.m > 11) { view.m = 0; view.y++; } renderCalendar(); };
+$("fAll").onclick = () => { filter = "all"; paintFilter(); renderCalendar(); };
+$("fA").onclick = () => { filter = "A"; paintFilter(); renderCalendar(); };
+$("fB").onclick = () => { filter = "B"; paintFilter(); renderCalendar(); };
+grid.addEventListener("click", e => {
+  const cell = e.target.closest(".cell");
+  if (cell) renderDay(cell.dataset.day);
+});
+$("dayList").addEventListener("click", e => {
+  const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
+  if (ed) { const b = bookings.find(x => x.id === ed.dataset.edit); if (b) askVerify("edit", b); }
+  if (dl) { const b = bookings.find(x => x.id === dl.dataset.del); if (b) askVerify("delete", b); }
+});
+$("dayAddBtn").onclick = () => { hide("dayOverlay"); openForm(null, openDay); };
+$("fabBtn").onclick = () => openForm(null, todayStr());
+$("segA").onclick = () => { selCharger = "A"; paintSeg(); };
+$("segB").onclick = () => { selCharger = "B"; paintSeg(); };
+["fDate", "fStart", "fEnd"].forEach(id => $(id).addEventListener("input", updateSpanHint));
+$("bkForm").addEventListener("submit", submitForm);
+$("verifyForm").addEventListener("submit", submitVerify);
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => hide(b.dataset.close));
+document.querySelectorAll(".overlay").forEach(o => o.addEventListener("click", e => { if (e.target === o) o.classList.remove("open"); }));
+
+// ---------- boot ----------
+if (DEMO) {
+  $("demoBanner").style.display = "block";
+  const t = todayStr();
+  demoStore = [
+    { id: "d" + demoSeq++, charger: "A", name: "Sample: Dana", start: t + "T09:00", end: t + "T11:30" },
+    { id: "d" + demoSeq++, charger: "B", name: "Sample: Ari", start: t + "T23:00", end: addDays(t, 1) + "T06:00" },
+  ];
+}
+paintFilter();
+refresh();
+// refresh data when the tab regains focus (someone else may have booked)
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>
