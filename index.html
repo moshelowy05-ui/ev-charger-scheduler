@@ -182,6 +182,8 @@
       </div>
       <label for="fName">Your name</label>
       <input id="fName" type="text" placeholder="e.g. Moshe L" autocomplete="name" maxlength="40" required>
+      <label for="fCar">Car make &amp; model (optional)</label>
+      <input id="fCar" type="text" placeholder="e.g. Tesla Model 3" maxlength="60">
       <label for="fDate">Start date</label>
       <input id="fDate" type="date" required>
       <div class="row2">
@@ -358,7 +360,7 @@ function renderDay(dateStr) {
         <div class="bar ${b.charger}"></div>
         <div class="info">
           <div class="time">Charger ${b.charger} · ${fmtTime(timeOf(b.start))} → ${fmtTime(timeOf(b.end))}${dateOf(b.end) !== dateOf(b.start) ? " (" + fmtDateNice(dateOf(b.end)) + ")" : ""}</div>
-          <div class="who">${esc(b.name)}${dateOf(b.start) !== dateStr ? " · started " + fmtDateNice(dateOf(b.start)) : ""}</div>
+          <div class="who">${esc(b.name)}${b.car ? " · " + esc(b.car) : ""}${dateOf(b.start) !== dateStr ? " · started " + fmtDateNice(dateOf(b.start)) : ""}</div>
         </div>
         <div class="acts">
           <button data-edit="${b.id}">Edit</button>
@@ -378,6 +380,7 @@ function openForm(booking, dateStr) {
   paintSeg();
   $("fName").value = editing ? editing.name : (localStorage.getItem("evName") || "");
   $("fName").disabled = !!editing;
+  $("fCar").value = editing ? (editing.car || "") : (localStorage.getItem("evCar") || "");
   $("fDate").value = editing ? dateOf(editing.start) : (dateStr || todayStr());
   $("fStart").value = editing ? timeOf(editing.start) : "";
   $("fEnd").value = editing ? timeOf(editing.end) : "";
@@ -414,6 +417,7 @@ async function submitForm(ev) {
   ev.preventDefault();
   hideErr("formErr");
   const name = $("fName").value.trim();
+  const car = $("fCar").value.trim();
   const r = computeRange();
   if (!name) return showErr("formErr", "Please enter your name.");
   if (!r) return showErr("formErr", "Please fill in the date and both times.");
@@ -427,11 +431,12 @@ async function submitForm(ev) {
   btn.disabled = true; btn.textContent = "Saving…";
   try {
     const req = editing
-      ? { action: "update", id: editing.id, requesterName: name, charger: selCharger, start: r.start, end: r.end }
-      : { action: "create", charger: selCharger, name, start: r.start, end: r.end };
+      ? { action: "update", id: editing.id, requesterName: name, charger: selCharger, start: r.start, end: r.end, car }
+      : { action: "create", charger: selCharger, name, start: r.start, end: r.end, car };
     const res = await apiPost(req);
     if (!res.ok) return showErr("formErr", res.error || "Something went wrong. Try again.");
     localStorage.setItem("evName", name);
+    localStorage.setItem("evCar", car);
     hide("formOverlay"); hide("dayOverlay");
     toast(editing ? "Booking updated ✓" : "Booking saved ✓");
     await refresh();
